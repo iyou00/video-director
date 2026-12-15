@@ -1,0 +1,30 @@
+# Local dependencies and editor state
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.env
+.env.*
+*.log
+*.local
+
+# Keep production inputs, intermediate files and exports out of Git
+media/
+build/
+review/
+renders/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.aac
+*.srt
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.zip

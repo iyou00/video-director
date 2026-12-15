@@ -1,0 +1,11 @@
+{
+  "width":1920, "height":1080, "fps":30, "duration":3.6,
+  "beats":{"start":0,"lift":0.32,"land":1.43,"wipe":1.73,"smile":2.13,"settle":2.96},
+  "shots":[
+    {"id":"flight","at":"start"},
+    {"id":"arrival","at":"wipe","transition":"iris","origin":[1180,531],"blend":0.54}
+  ],
+  "cues":[[0.08,1.38,"沿着弧线出发","弧线"],[1.53,3.38,"落点带出下一个动作","落点"]],
+  "images":{}, "clips":[],
+  "audio":{"compose":true,"bpm":112,"soft":[],"quietAt":"settle","effects":{"lift":["pop",-0.35],"land":["ding",0.25],"wipe":"sweep","smile":"cheer"}}
+}
