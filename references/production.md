@@ -26,7 +26,7 @@ node $run init $proj bright-mg
 | beats | 事件名映射到唯一的绝对秒数，范围为 0 到片尾之前。同类动作分别命名，如 type1、type2、type3 |
 | shots | 第一镜从 0 开始，后续依序写 id、at。id 对应 scene.js 函数名，at 可用事件名或秒数。下一镜 at 决定本镜结束 |
 | transition / blend | 写在进入的镜头上，省略为切镜。bright-mg 支持 iris 或 sweep，blend 是以切点为中心的总时长。iris 可加 origin 数组指定起点坐标，tint 用六位十六进制颜色 |
-| cues | 每行依序为起始秒、结束秒、单行文本、可选的原文强调词。各行不重叠。自动写出 build/captions.srt。空数组表示画面没有口播字幕 |
+| cues | 每行依序为起始秒、结束秒、单行文本、可选的原文强调词。各行不重叠。自动写出 build/captions.srt 作为工程中间文件。正式导出另存与纯视频同名的 UTF-8 SRT，空数组表示没有口播字幕 |
 | images | 名称到图片路径的映射，建议本地 PNG、JPG 或自带尺寸的 SVG。先解码再绘制 |
 | clips | 只抽用到的短录屏段，避免整段转 PNG。先统一旋转方向。记录裁切前的原片信息与所选原片时段 |
 | audio / silent | 配音、乐谱、效果和混音参数。明确要全静音时用顶层 silent 为 true |
@@ -48,6 +48,8 @@ node $run init $proj bright-mg
 ## 绘制 scene.js
 
 [通用画布](../assets/stage.js) 从计划选择镜头并加载本地素材。[风格绘制](../assets/styles/bright-mg/style.js) 提供背景、转场、字幕和绘制工具。[样例场景](../assets/styles/bright-mg/scene.js) 演示两个镜头如何共用时间表。
+
+全片不绘制左上角小标题和角标。旧工程要查找共用标签函数及全部调用，尤其是进入录屏、切换图表与返回动画的地方。口播文本只走 plan.json 的 cues 和 style.caption，避免把字幕直接画进 scene.js、贴图或素材底片。标志、主标题、图表文字、必要的情节对白由场景绘制。
 
 每个镜头是 window.scenes 中的一个函数，可异步。参数包含画布上下文 g、绝对秒 t、本镜经过时间 local、当前镜头 shot、计划 p、事件表 b、图片表 images、异步取帧函数 frame。过渡期间前后镜都按绝对时间重绘，下一镜的 local 最小为 0。多镜共用的动作用 t 与同一条轨迹计算。禁止按帧累加、使用系统时间或未固定的随机序列。保存和还原局部变换。图形、文字、路径均应能独立改动。
 
@@ -79,7 +81,7 @@ bright-mg 提供 look.C 色板、dot 圆、label 字、face 头像、screen 等�
 ## 声音与口播
 
 - 先听指定原声，记下有效起止点和重音。没有指定旁白时按需求选择已有获准音源、可用的语音工具或音乐加字幕。此套件接收已有音轨，不内置语音模型。需要真人或指定声音且素材缺失时，说明缺口，先完成可独立推进的部分。
-- audio.voice 为从片头对齐的原录音路径。voiceFrom 和 voiceTo 只控制哪些时段进入混音，保留原速、原来的时间位置。要移位或重剪时，先制作与成片时间轴同起点的旁白母带，再让 voice 指向它。片长之外的声音会被截断，先确认没有吞字。按语义标记旧、新口播的对应秒数，相邻锚点内做线性映射，同时更新镜头、字幕与事件。视觉落点优先手调。保留口号尾音，检查其后是否混入与正片无关的语音。
+- audio.voice 为从片头对齐的原录音路径。voiceFrom 和 voiceTo 只控制哪些时段进入混音，保留原速、原来的时间位置。要移位或重剪时，先制作与成片时间轴同起点的旁白母带，再让 voice 指向它。片长之外的声音会被截断，先确认没有吞字。按语义标记旧、新口播的对应秒数，相邻锚点内做线性映射，同时更新镜头、字幕与事件。视觉落点优先手调。试听最后一句和其后直到文件结束的声音。确认有额外提示音、平台播报或生成说明时，直接把 voiceTo 设在有效尾音之后、提示之前，必要时缩短 fadeOut。声段紧邻时先单独剪好旁白母带。裁点以本条实际录音为准，不能套固定秒数或仅按静音猜测。原始录音不改，清除附加提示对应的字幕和片尾文字。复听完整版末尾，确认尾音完整、没有残音，配乐仍能自然收束。
 - audio.compose 为 true 时读取工程的 [score.cjs](../assets/styles/bright-mg/score.cjs)，可直接改乐句。bpm 为速度，soft 是成对的起止事件名，按小节起点减配。指定 audio.music 文件时优先使用它，先确认长度和使用权。voiceDb、musicDb、fxDb 调整分轨增益，duckDb 控制口播时音乐降低多少，通常为负数。target 默认为 −16 LUFS。
 - audio.effects 的键匹配 beats，值可写 click、paper、pop、ding、sweep、cheer，或如 ["pop",-0.3] 指定左右位置，取值 −1 至 1。quietAt 填事件名，效果轨提前 0.18 秒渐退，到该事件后安静。音乐仍按片长收尾。需要新的动作声时用 [合成器](../scripts/instruments.cjs) 在工程乐谱中编写，按相同的 beats 触发。
 
@@ -95,11 +97,16 @@ node $run mix $proj
 node $run preview $proj 0.25 2.85
 node $run render $proj master
 node $run verify $proj "build/master.mp4"
+node $run verify $proj "build/master-clean.mp4" --clean
 ```
 
 - prepare 抽帧并导出字幕。board 生成 PNG，省略时间默认取各镜中点。check 跳到别的时刻再跳回，比对画面是否完全一致。它只能发现不确定的绘制，不能代替检查连续运动。preview 输出不超过 960 宽、15 fps 的预览。实录小字、转场闪帧与音画细节按完整分辨率和实际帧率复查。
-- mix 写 48 kHz 双声道 mix.wav。preview 和 render 会重建所需素材与混音。render 默认输出 build/master.mp4，也可传其他英文、数字、连字符或下划线组成的名称。已有的预览及成片不会覆盖。要变更已交付版本，先建新版本工程。
-- render 自动运行 verify。独立复查可指定最终交付文件的绝对路径。读取同名 .qa.json 与 .jpg。核对帧数与音轨，检查 warnings、errors、blank、alerts、stuck、cuts 指向的时段。静帧或快切需结合上下文判断。若有对齐的录音和字幕，matching 逐句检验最终混音与原声在 ±3 毫秒内的波形相关度。相关度低时核实原声版本、偏移和混音遮盖。它不能判断读音或文案正确性。
+- mix 写 48 kHz 双声道 mix.wav。preview 和 render 会重建所需素材与混音。render 默认一次导出三件文件，也可将 master 换成由英文、数字、连字符或下划线组成的名称。已存在同名视频或交付字幕时改用新名称。
+  - build/master.mp4 是完整版，含口播字幕和混音。
+  - build/master-clean.mp4 是全分辨率纯视频，保留动画、品牌和录屏，去除全部音轨和口播字幕。它和完整版共用逐帧时间线。不能用低分辨率 preview 或只给完整版静音来替代。
+  - build/master-clean.srt 是独立 UTF-8 字幕，含完整口播和毫秒时间码。没有字幕条目时不生成空白外挂文件。交付重命名后，纯视频与 SRT 文件名主体保持一致。检查纯视频画面时关闭播放器自动加载的外挂字幕。
+  - 单独导出完整版用 render 的 --full-only，单独导出纯视频与 SRT 用 --clean。用户指定无背景音乐但保留配音和音效时，关闭 audio.compose 并移除 audio.music，仍按有声版混音。要变更已交付版本，先建新版本工程。
+- render 为每版自动运行 verify。独立复查可指定最终交付文件的绝对路径，纯视频加 --clean 核对单视频流及同名 SRT 和时间线的一致性。选择有口播的同一帧比对两版，确认去掉了口播字幕，未误删业务内容。检查 SRT 首句、末句、中文编码和时间轴。读取同名 .qa.json 与 .jpg。核对帧数与音轨，检查 warnings、errors、blank、alerts、stuck、cuts 指向的时段。静帧或快切需结合上下文判断。若有对齐的录音和字幕，matching 逐句检验最终混音与原声在 ±3 毫秒内的波形相关度。相关度低时核实原声版本、偏移和混音遮盖。它不能判断读音或文案正确性。
 - 在用户要求的输出位置另存新文件，核对交付文件与复核文件一致。记录本次工程路径、实际素材来源、缺失部分、示意段、结果和复现命令。不要把技术样例、原始隐私素材或测试数据混进成片。
 
 ## 新增风格

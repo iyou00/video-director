@@ -1,5 +1,5 @@
 'use strict'
-const {fs,path,ffmpeg,probe,requireValue:expect,loud}=require('./common.cjs')
+const {fs,path,ffmpeg,probe,requireValue:expect,loud,subtitleText}=require('./common.cjs')
 const hash=require('node:crypto').createHash
 function extract(p) {
  const manifest={}
@@ -62,7 +62,7 @@ function matchVoice(file,p) {
   return {text,offsetMs:Math.round(10000*lag/sr)/10,correlation:+best.toFixed(3),review:best<.7||Math.abs(lag)>6}
  })
 }
-function verify(file,p) {
+function verify(file,p,clean=false) {
  const info=probe(file)
  const v=info.streams.find(x=>x.codec_type==='video')
  const a=info.streams.find(x=>x.codec_type==='audio')
@@ -85,13 +85,22 @@ function verify(file,p) {
  }
  if(alerts.length||blank.length||stuck>=Math.ceil(p.fps*.4))warnings.push('复看静止、纯色帧和其上下文')
  if(v.width!==p.width||v.height!==p.height||frames!==p.frames||v.codec_name!=='h264'||v.avg_frame_rate!==p.fps+'/1')errors.push('画幅、编码、帧率或总帧数异常')
- if(!p.silent&&(!a||a.codec_name!=='aac'||a.channels!==2||Number(a.sample_rate)!==48000||Math.abs(+a.duration-p.duration)>1/p.fps))errors.push('检查声道、编码和时长')
+ if(clean){
+  if(info.streams.length!==1||a)errors.push('纯视频应只有一条视频流')
+  if(Math.abs(Number(v.duration)-p.duration)>1/p.fps)errors.push('纯视频时长异常')
+  if(p.cues.length){
+   const subs=file.slice(0,-path.extname(file).length)+'.srt'
+   if(!fs.existsSync(subs))errors.push('缺少同名外挂字幕 '+subs)
+   else if(fs.readFileSync(subs,'utf8').replace(/\r\n/g,'\n').trim()!==subtitleText(p).trim())errors.push('外挂字幕与时间线不一致')
+  }
+ }
+ if(!clean&&!p.silent&&(!a||a.codec_name!=='aac'||a.channels!==2||Number(a.sample_rate)!==48000||Math.abs(+a.duration-p.duration)>1/p.fps))errors.push('检查声道、编码和时长')
  const level=a?loud(['-i',file]):null
  if(level&&(!Number.isFinite(level.lufs)||!Number.isFinite(level.peak)))errors.push('空音轨')
  if(level&&(Math.abs(level.lufs-(p.audio.target??-16))>1.2||level.peak> -1))warnings.push('复听并检查响度、峰值')
  const matching=a&&p.audio.voice&&p.cues.length?matchVoice(file,p):[]
  if(matching.some(x=>x.review))warnings.push('复听相关度偏低或有偏移的口播')
- const facts={info,frames,level,alerts,blank,stuck,cuts,matching,warnings,errors}
+ const facts={info,frames,level,alerts,blank,stuck,cuts,matching,warnings,errors,clean}
  fs.writeFileSync(tag+'.qa.json',JSON.stringify(facts,null,2))
  sheet(file,tag+'.jpg',Math.min(48,Math.max(4,Math.ceil(p.duration))),4,384)
  console.log({frames,level,warnings,errors,review:tag+'.qa.json'})

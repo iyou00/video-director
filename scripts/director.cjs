@@ -47,17 +47,17 @@ async function stage(p,fn){
   await page.goto('http://studio.invalid/index.html')
   if(fault)throw fault
   await page.evaluate(p=>window.mount(p),p)
-  const frame=async(t,size=p.width,type='jpeg')=>{
+  const frame=async(t,size=p.width,type='jpeg',clean=process.argv.includes('--clean'))=>{
    expect(Number.isFinite(t)&&t>=0&&t<p.duration,'时间超出范围 '+t)
-   const data=await page.evaluate(async x=>window.snapshot(x),{t,size,type,clean:process.argv.includes('--clean')})
+   const data=await page.evaluate(async x=>window.snapshot(x),{t,size,type,clean})
    if(fault)throw fault
    return Buffer.from(data,'base64')
   }
   await fn(frame)
  }finally{await browser.close()}
 }
-async function encode(p,frame,from,to,sample,output) {
- const clean=process.argv.includes('--clean'),fps=sample?Math.min(15,p.fps):p.fps
+async function encode(p,frame,from,to,sample,output,clean) {
+ const fps=sample?Math.min(15,p.fps):p.fps
  const span=to-from,frames=Math.round(span*fps)
  expect(frames>0&&from>=0&&to<=p.duration,'取样范围有误')
  const tmp=output+'.partial.mp4'
@@ -72,7 +72,7 @@ async function encode(p,frame,from,to,sample,output) {
  const closed=new Promise(resolve=>{child.on('error',e=>{error=e;resolve(-1)});child.on('close',resolve)})
  try{
   for(let i=0;i<frames;i++){
-   const buf=await frame(from+i/fps,sample?Math.min(960,p.width):p.width)
+   const buf=await frame(from+i/fps,sample?Math.min(960,p.width):p.width,'jpeg',clean)
    if(error)throw error
    await new Promise((resolve,reject)=>child.stdin.write(buf,err=>err?reject(err):resolve()))
    if(i%(fps*5)===0)console.log(i+'/'+frames)
@@ -84,7 +84,9 @@ async function encode(p,frame,from,to,sample,output) {
  }finally{if(child.exitCode===null)child.kill()}
 }
 async function main(){
- const [cmd,folder,...params]=process.argv.slice(2).filter(x=>x!=='--clean')
+ const args=process.argv.slice(2),clean=args.includes('--clean'),fullOnly=args.includes('--full-only')
+ const [cmd,folder,...params]=args.filter(x=>x!=='--clean'&&x!=='--full-only')
+ expect(!fullOnly||cmd==='render'&&!clean,'--full-only 仅用于单独导出完整版，不能与 --clean 同用')
  const a=params[0],b=params[1]
  if(cmd==='doctor'){
   console.log('Node',process.version, browserTools())
@@ -102,13 +104,24 @@ async function main(){
  process.chdir(folder)
  const p=readPlan()
  fs.mkdirSync('build',{recursive:true})
+ if(cmd==='verify')return verify(path.resolve(a||(clean?'build/master-clean.mp4':'build/master.mp4')),p,clean)
+ const outputs=[]
+ if(cmd==='render'){
+  const base='build/'+fileName(a??'master')
+  if(!clean)outputs.push({file:base+'.mp4',clean:false})
+  if(!fullOnly)outputs.push({file:base+'-clean.mp4',clean:true})
+  for(const out of outputs){
+   expect(!fs.existsSync(out.file),'目标已存在，换用新的输出名 '+out.file)
+   if(out.clean){
+    out.subs=out.file.replace(/\.mp4$/,'.srt')
+    expect(!fs.existsSync(out.subs),'保留已有字幕，请换用新的输出名 '+out.subs)
+   }
+  }
+ }
  writeSubs(p)
- if(cmd==='verify')return verify(path.resolve(a||'build/master.mp4'),p)
  if(cmd==='mix'){expect(!p.silent,'已设置静音');return mix(p)}
  p.media=extract(p)
  if(cmd==='prepare'){console.log(p.media);return}
- const clean=process.argv.includes('--clean')
- expect(cmd!=='render'||!clean,'--clean 仅用于预览和检查')
  if(!p.silent&&!clean&&['render','preview'].includes(cmd))mix(p)
  await stage(p,async frame=>{
   if(cmd==='board'||cmd==='check'){
@@ -127,11 +140,16 @@ async function main(){
     console.log('跳帧检查通过',times)
    }
   }else if(cmd==='preview'){
-   await encode(p,frame,Number(a??0),Number(b??p.duration),true,'build/preview-'+(a??0)+(clean?'-clean':'')+'.mp4')
+   await encode(p,frame,Number(a??0),Number(b??p.duration),true,'build/preview-'+(a??0)+(clean?'-clean':'')+'.mp4',clean)
   }else{
-   const output='build/'+fileName(a??'master')+'.mp4'
-   await encode(p,frame,0,p.duration,false,output)
-   verify(output,p)
+   for(const out of outputs){
+    await encode(p,frame,0,p.duration,false,out.file,out.clean)
+    if(out.clean&&p.cues.length){
+     fs.copyFileSync('build/captions.srt',out.subs,fs.constants.COPYFILE_EXCL)
+     console.log(out.subs)
+    }else if(out.clean)console.log('无口播字幕，未生成空白外挂字幕')
+    verify(out.file,p,out.clean)
+   }
   }
  })
 }

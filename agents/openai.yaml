@@ -1,4 +1,4 @@
 interface:
   display_name: "视频导演"
-  short_description: "把文案、配音与录屏编排成有故事的产品短片，独立制作动画、声音并导出成片"
-  default_prompt: "使用 $video-director，根据我提供的素材制作一条产品介绍视频，延续明亮的扁平几何动画风格，结合实录与原创声音，输出一份成片。"
+  short_description: "把文案、配音与录屏编排成有故事的产品短片，导出完整版、纯视频和外挂字幕"
+  default_prompt: "使用 $video-director，根据我提供的素材制作一条产品介绍视频，延续明亮的扁平几何动画风格，结合实录与原创声音，输出完整版、纯视频和独立 SRT 字幕。"

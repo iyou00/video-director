@@ -45,9 +45,12 @@ function readPlan() {
  p.clips=clips; p.cues=cues; p.audio=audio
  return p
 }
-function writeSubs(p) {
+function subtitleText(p) {
  const clock=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',')
- fs.writeFileSync('build/captions.srt',p.cues.map(([a,b,line],i)=>[i+1,clock(a)+' --> '+clock(b),line].join('\n')).join('\n\n'))
+ return p.cues.map(([a,b,line],i)=>[i+1,clock(a)+' --> '+clock(b),line].join('\n')).join('\n\n')
+}
+function writeSubs(p) {
+ fs.writeFileSync('build/captions.srt',subtitleText(p))
 }
 function loud(args,input) {
  const r=ffmpeg([...args,'-vn','-af','loudnorm=I=-16:TP=-2:LRA=10:print_format=json','-f','null','-'], input)
@@ -55,4 +58,4 @@ function loud(args,input) {
  const x=JSON.parse(s.slice(s.lastIndexOf('{'),s.lastIndexOf('}')+1))
  return {lufs:+x.input_i,peak:+x.input_tp}
 }
-module.exports={fs,path,ff,fp,ffmpeg,exec,probe,fileName,requireValue,readPlan,writeSubs,loud}
+module.exports={fs,path,ff,fp,ffmpeg,exec,probe,fileName,requireValue,readPlan,writeSubs,subtitleText,loud}
